@@ -41,6 +41,7 @@ $ git commit
 - [Using JS configuration files](#using-js-configuration-files)
 - [Reformatting the code](#reformatting-the-code)
 - [Examples](#examples)
+- [Run report](#run-report)
 - [Frequently Asked Questions](#frequently-asked-questions)
 
 ## Why
@@ -783,6 +784,47 @@ module.exports = {
 ```
 
 </details>
+
+## Run report
+
+Every run writes a JSON report to `.git/lint-staged/run-report-<runId>.json`. The report is grouped by **configuration**, **glob** and **command**, and records for every spawned command:
+
+- the command itself and the files it was run against
+- the wall-clock duration in milliseconds (`durationMs`)
+- the outcome: `success`, `failed`, `killed` (terminated by a signal) or `spawn-error` (the command could not be started), plus the exit code or signal when available
+
+The overall run conclusion (`success` or `failed`), total duration, collected errors, run id and start time are stored at the top level. A report is written both for successful runs and for runs that block the commit, after the full cleanup chain (index update, restoring unstaged changes, reverting the backup stash and removing temporary files) has finished.
+
+Because the report lives inside the `.git` directory, it is never part of the backup stash and never affects the amount of staged changes. Each run uses a unique `runId`, so concurrent runs write separate reports without mixing up their entries. If the report cannot be written, the failure is ignored and the original run outcome is unchanged.
+
+```json
+{
+  "conclusion": "failed",
+  "runId": "8f409242",
+  "startedAt": "2026-12-08T18:55:22.937Z",
+  "durationMs": 97,
+  "errors": ["Symbol(TaskError)"],
+  "configs": [
+    {
+      "config": ".lintstagedrc.json",
+      "globs": [
+        {
+          "glob": "*.js",
+          "commands": [
+            {
+              "command": "eslint --fix",
+              "files": ["/repo/src/index.js"],
+              "durationMs": 26,
+              "exitCode": 1,
+              "status": "failed"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
 
 ## Frequently Asked Questions
 

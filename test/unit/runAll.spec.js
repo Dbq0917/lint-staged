@@ -103,6 +103,22 @@ describe('runAll', () => {
     )
   })
 
+  it('should not require a run report when resolving the git repository fails', async ({
+    expect,
+  }) => {
+    const { resolveGitRepo } = await import('../../lib/resolveGitRepo.js')
+    vi.mocked(resolveGitRepo).mockResolvedValueOnce({ topLevelDir: null, gitConfigDir: null })
+
+    await expect(runAll(parseOptions({}))).rejects.toThrow('lint-staged failed')
+  })
+
+  it('should skip persisting when no run report exists on the context', async ({ expect }) => {
+    const { persistRunReport } = await import('../../lib/runAll.js')
+    const { getInitialState } = await import('../../lib/state.js')
+
+    expect(() => persistRunReport(getInitialState(), 0, 'success')).not.toThrow()
+  })
+
   it('should throw when failed to find staged files and quiet', async ({ expect }) => {
     expect.assertions(1)
     vi.mocked(getStagedFiles).mockResolvedValueOnce(null)
@@ -189,6 +205,22 @@ describe('runAll', () => {
 
     await expect(runAll(parseOptions({}))).rejects.toThrow('lint-staged failed')
     expect(mockGitWorkflow.hidePartiallyStagedChanges).not.toHaveBeenCalled()
+  })
+
+  it('should rethrow unexpected cleanup chain errors and mark the run as failed', async ({
+    expect,
+  }) => {
+    vi.mocked(getStagedFiles).mockResolvedValueOnce([{ filepath: 'sample.js', status: 'M' }])
+    vi.mocked(searchConfigs).mockResolvedValueOnce({
+      '': { '*.js': 'echo "sample"' },
+    })
+
+    const cleanupError = new Error('boom')
+    mockGitWorkflow.prepare.mockImplementationOnce(async () => {
+      throw cleanupError
+    })
+
+    await expect(runAll(parseOptions({}))).rejects.toThrow('boom')
   })
 
   it('should skip applying unstaged modifications if there are errors during a task', async ({
